@@ -70,14 +70,18 @@ def collect_package_files():
 
 
 def read_normalized(path):
-    """Read a file. Text files get LF line endings; front-end files also lose trailing spaces."""
+    """Text files (any name or extension) get LF endings. Front-end files also lose trailing spaces.
+    Binary files (contain NUL bytes or are not valid UTF-8) are copied unchanged."""
     with open(path, "rb") as f:
         data = f.read()
-    ext = os.path.splitext(path)[1]
-    if ext not in TEXT_EXTENSIONS:
+    if b"\x00" in data:
+        return data
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
         return data
     data = data.replace(b"\r\n", b"\n")
-    if ext in TIDY_EXTENSIONS:
+    if os.path.splitext(path)[1] in TIDY_EXTENSIONS:
         lines = data.split(b"\n")
         if lines and lines[-1] == b"":
             lines.pop()
