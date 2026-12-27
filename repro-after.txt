@@ -1,0 +1,13 @@
+﻿[build A] building in C:\Users\MaazKhan\Desktop\kathavan-api-repro\.repro-tmp\a\kathavan-api
+[build A] TZ=UTC0 PYTHONHASHSEED=11
+[build A]   built dist\kathavan-api-2.15.0.tar.gz
+[build A]   sha256 25083dd3933182463152eae6fbb9ddaa287edbf48885a3deb620a3a9983078fe
+[build B] building in C:\Users\MaazKhan\Desktop\kathavan-api-repro\.repro-tmp\second-machine\checkouts\2026\kathavan-api
+[build B] TZ=IST-5:30 PYTHONHASHSEED=4242
+[build B]   built dist\kathavan-api-2.15.0.tar.gz
+[build B]   sha256 25083dd3933182463152eae6fbb9ddaa287edbf48885a3deb620a3a9983078fe
+
+A sha256 25083dd3933182463152eae6fbb9ddaa287edbf48885a3deb620a3a9983078fe  kathavan-api-2.15.0.tar.gz
+B sha256 25083dd3933182463152eae6fbb9ddaa287edbf48885a3deb620a3a9983078fe  kathavan-api-2.15.0.tar.gz
+
+RESULT: IDENTICAL
