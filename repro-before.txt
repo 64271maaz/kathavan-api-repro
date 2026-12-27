@@ -1,0 +1,36 @@
+﻿[build A] building in C:\Users\MaazKhan\Desktop\kathavan-api-repro\.repro-tmp\a\kathavan-api
+[build A] TZ=UTC0 PYTHONHASHSEED=11
+[build A]   built dist\kathavan-api-2.15.0.tar.gz
+[build A]   sha256 06425f74a4a61ec6c6f65c4312840107e731461f476380cae1d0737e9865d8a5
+[build B] building in C:\Users\MaazKhan\Desktop\kathavan-api-repro\.repro-tmp\second-machine\checkouts\2026\kathavan-api
+[build B] TZ=IST-5:30 PYTHONHASHSEED=4242
+[build B]   built dist\kathavan-api-2.15.0.tar.gz
+[build B]   sha256 391274d784c6d510d7f9fffea1ccd4de85ceaf5d26e33b91eff57b178d5dbfc2
+
+A sha256 06425f74a4a61ec6c6f65c4312840107e731461f476380cae1d0737e9865d8a5  kathavan-api-2.15.0.tar.gz
+B sha256 391274d784c6d510d7f9fffea1ccd4de85ceaf5d26e33b91eff57b178d5dbfc2  kathavan-api-2.15.0.tar.gz
+
+WARNING: the artefact contains files that git ignores. They exist only on this
+machine, so a CI build from the repository will not contain them:
+    config/local-overrides.json
+    src/kathavan_api/__pycache__/__init__.cpython-313.pyc
+    src/kathavan_api/__pycache__/__main__.cpython-313.pyc
+    src/kathavan_api/__pycache__/app.cpython-313.pyc
+    src/kathavan_api/__pycache__/catalogue.cpython-313.pyc
+    src/kathavan_api/__pycache__/config.cpython-313.pyc
+    src/kathavan_api/__pycache__/i18n.cpython-313.pyc
+
+RESULT: DIFFERENT
+  - gzip header mtime: 1798359071 (2026-12-27 08:11:11 UTC) vs 1798359074 (2026-12-27 08:11:14 UTC)
+  - member order differs: position 1 is kathavan-api-2.15.0/README.md in A but kathavan-api-2.15.0/build.py in B
+  - mtime differs in 38 of 38 common members, e.g. kathavan-api-2.15.0/README.md: 2026-12-27 07:53:17 UTC vs 2026-12-27 11:11:26 UTC (fractional seconds are also stored in PAX 'mtime' records)
+  - size differs in 7 of 38 common members, e.g. kathavan-api-2.15.0/src/kathavan_api/__pycache__/__init__.cpython-313.pyc: 1239 vs 1267
+  - content differs in 8 of 38 common members:
+    kathavan-api-2.15.0/BUILD-INFO.json: JSON keys with different values: build_id, built_at, source_root
+    kathavan-api-2.15.0/MANIFEST.json: JSON keys with different values: files
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/__init__.cpython-313.pyc: binary content differs
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/__main__.cpython-313.pyc: binary content differs
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/app.cpython-313.pyc: binary content differs
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/catalogue.cpython-313.pyc: binary content differs
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/config.cpython-313.pyc: binary content differs
+    kathavan-api-2.15.0/src/kathavan_api/__pycache__/i18n.cpython-313.pyc: binary content differs
