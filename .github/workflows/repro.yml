@@ -6,8 +6,6 @@ on:
 
 jobs:
   build:
-      - name: Unit tests
-        run: python -m unittest discover -s tests -v
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +20,9 @@ jobs:
 
       - name: Build
         run: python build.py
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
 
       - name: Hash the tarball
         shell: bash
