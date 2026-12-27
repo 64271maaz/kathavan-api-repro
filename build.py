@@ -1,34 +1,35 @@
 #!/usr/bin/env python3
-"""Build the kathavan-api release artefact.
+"""Build the kathavan-api release artefact reproducibly.
 
-Usage (from the repository root):
-
-    python build.py
+Usage (from the repository root):  python build.py
 
 Output:
-
-    dist/kathavan-api-<version>.tar.gz
-
-The servers unpack this file into /opt/kathavan-api/releases/<version>/ and the
-deploy script points /opt/kathavan-api/current at it.
+    dist/kathavan-api-<version>.tar.gz   the release artefact (same bytes on any machine)
+    dist/build-record.json               who/when/where it was built (NOT in the artefact)
 """
-import compileall
+import calendar
 import datetime
 import getpass
+import gzip
 import hashlib
+import io
 import json
 import os
 import platform
-import shutil
+import re
+import subprocess
 import sys
 import tarfile
 import uuid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(ROOT, "dist")
-STAGING = os.path.join(ROOT, "build", "staging")
-SKIP_DIRS = {".git", "dist", "build"}
+PKG_SRC = os.path.join(ROOT, "src", "kathavan_api")
+NAME = "kathavan-api"
+TEXT_EXTENSIONS = {".py", ".html", ".css", ".js", ".json", ".md", ".txt", ".svg"}
 TIDY_EXTENSIONS = {".html", ".css", ".js"}
+SKIP_DIR_NAMES = {"__pycache__"}
+SKIP_FILE_EXTENSIONS = {".pyc", ".pyo"}
 
 
 def read_version():
@@ -36,82 +37,128 @@ def read_version():
         return f.read().strip()
 
 
-def syntax_check():
-    # Fail early if any module has a syntax error.
-    ok = compileall.compile_dir(os.path.join(ROOT, "src"), quiet=1)
-    if not ok:
-        sys.exit("build: syntax errors found, stopping")
+def source_date_for(version):
+    """Release date from CHANGELOG.md, for a line such as '## 2.15.0 - 2026-12-18'."""
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"^##\s*" + re.escape(version) + r"\b.*?(\d{4}-\d{2}-\d{2})", text, re.M)
+    if not m:
+        sys.exit(f"build: no release date for {version} in CHANGELOG.md")
+    return m.group(1)
 
 
-def collect_files():
-    found = set()
-    for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+def mtime_for(source_date):
+    """Fixed timestamp for every file in the archive."""
+    if "SOURCE_DATE_EPOCH" in os.environ:
+        return int(os.environ["SOURCE_DATE_EPOCH"])
+    y, m, d = map(int, source_date.split("-"))
+    return calendar.timegm((y, m, d, 0, 0, 0))
+
+
+def collect_package_files():
+    """Only the files under src/kathavan_api/, in sorted order, without caches."""
+    found = []
+    for dirpath, dirnames, filenames in os.walk(PKG_SRC):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIR_NAMES)
         for name in filenames:
-            found.add(os.path.relpath(os.path.join(dirpath, name), ROOT))
-    return found
+            if os.path.splitext(name)[1] in SKIP_FILE_EXTENSIONS:
+                continue
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, PKG_SRC).replace(os.sep, "/")
+            found.append((rel, full))
+    return sorted(found)
 
 
-def stage(files):
-    if os.path.exists(STAGING):
-        shutil.rmtree(STAGING)
-    for rel in files:
-        src = os.path.join(ROOT, rel)
-        dst = os.path.join(STAGING, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.splitext(rel)[1] in TIDY_EXTENSIONS:
-            # Tidy front-end files: drop trailing spaces at the end of lines.
-            with open(src, encoding="utf-8") as fin, open(dst, "w", encoding="utf-8") as fout:
-                for line in fin:
-                    fout.write(line.rstrip() + "\n")
-        else:
-            shutil.copy2(src, dst)
-
-
-def sha256_of(path):
-    h = hashlib.sha256()
+def read_normalized(path):
+    """Read a file. Text files get LF line endings; front-end files also lose trailing spaces."""
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        data = f.read()
+    ext = os.path.splitext(path)[1]
+    if ext not in TEXT_EXTENSIONS:
+        return data
+    data = data.replace(b"\r\n", b"\n")
+    if ext in TIDY_EXTENSIONS:
+        lines = data.split(b"\n")
+        if lines and lines[-1] == b"":
+            lines.pop()
+        data = b"".join(line.rstrip(b" \t") + b"\n" for line in lines)
+    return data
 
 
-def write_metadata(version, files):
-    info = {
-        "name": "kathavan-api",
-        "version": version,
+def json_bytes(obj):
+    return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def git_commit():
+    try:
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                           capture_output=True, text=True)
+    except OSError:
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def main():
+    version = read_version()
+    source_date = source_date_for(version)
+    mtime = mtime_for(source_date)
+    prefix = f"{NAME}-{version}"
+
+    # Every file of the release: path inside the release folder -> bytes.
+    contents = {"VERSION": read_normalized(os.path.join(ROOT, "VERSION"))}
+    for rel, full in collect_package_files():
+        data = read_normalized(full)
+        if full.endswith(".py"):
+            try:
+                compile(data, rel, "exec")  # syntax check, writes no files
+            except SyntaxError as e:
+                sys.exit(f"build: syntax error in {rel}: {e}")
+        contents["kathavan_api/" + rel] = data
+
+    contents["BUILD-INFO.json"] = json_bytes(
+        {"name": NAME, "version": version, "source_date": source_date})
+    manifest = {"files": {p: sha256_bytes(d) for p, d in contents.items()}}
+    contents["MANIFEST.json"] = json_bytes(manifest)
+
+    # Write the tarball with fixed owner, mode, mtime and gzip header.
+    os.makedirs(DIST, exist_ok=True)
+    out = os.path.join(DIST, prefix + ".tar.gz")
+    with open(out, "wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+            with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as tar:
+                for path in sorted(contents):
+                    data = contents[path]
+                    ti = tarfile.TarInfo(f"{prefix}/{path}")
+                    ti.size = len(data)
+                    ti.mtime = mtime
+                    ti.mode = 0o644
+                    ti.uid = ti.gid = 0
+                    ti.uname = ti.gname = ""
+                    tar.addfile(ti, io.BytesIO(data))
+
+    with open(out, "rb") as f:
+        artefact_sha = sha256_bytes(f.read())
+
+    # Build facts go next to the artefact, not inside it.
+    record = {
+        "artefact": os.path.basename(out),
+        "artefact_sha256": artefact_sha,
         "built_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "build_id": str(uuid.uuid4()),
         "builder": f"{getpass.getuser()}@{platform.node()}",
         "python": sys.version,
         "source_root": ROOT,
+        "git_commit": git_commit(),
     }
-    with open(os.path.join(STAGING, "BUILD-INFO.json"), "w", encoding="utf-8") as f:
-        json.dump(info, f, indent=2)
-    manifest = {"files": {rel: sha256_of(os.path.join(STAGING, rel)) for rel in files}}
-    with open(os.path.join(STAGING, "MANIFEST.json"), "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    with open(os.path.join(DIST, "build-record.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json_bytes(record).decode("utf-8"))
 
-
-def make_tarball(version, files):
-    os.makedirs(DIST, exist_ok=True)
-    prefix = f"kathavan-api-{version}"
-    out = os.path.join(DIST, prefix + ".tar.gz")
-    with tarfile.open(out, "w:gz") as tar:
-        for rel in list(files) + ["BUILD-INFO.json", "MANIFEST.json"]:
-            tar.add(os.path.join(STAGING, rel), arcname=os.path.join(prefix, rel))
-    return out
-
-
-def main():
-    version = read_version()
-    syntax_check()
-    files = collect_files()
-    stage(files)
-    write_metadata(version, files)
-    out = make_tarball(version, files)
     print(f"built {os.path.relpath(out, ROOT)}")
-    print(f"sha256 {sha256_of(out)}")
+    print(f"sha256 {artefact_sha}")
 
 
 if __name__ == "__main__":
